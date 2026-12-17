@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#c9a9d8">
+<link rel="icon" href="data:,">
+<title>鯨背農場</title>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="modulepreload" href="vendor/addons/GLTFLoader.js">
+<style>
+:root{--ink:#634F74;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#cbb0dc;touch-action:none;overscroll-behavior:none;
+  font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;color:var(--ink)}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;inset:0;pointer-events:none;overflow:hidden}#hud *{pointer-events:none!important}
+/* 小噗的雲朵對話泡泡：跟著角色飄，不是通知條 */
+#say{position:absolute;left:0;top:0;width:max-content;max-width:min(66vw,250px);padding:9px 15px 10px;font-size:14px;line-height:1.5;font-weight:700;
+  text-align:center;opacity:0;transition:opacity .35s;will-change:transform;
+  background:radial-gradient(120% 140% at 30% 20%,#fffaf2 0,#fbefff 60%,#f1e2fb 100%);border-radius:28px 30px 26px 32px/26px 24px 30px 28px;
+  box-shadow:0 3px 0 #dcc6ee,0 8px 22px rgba(99,79,116,.25)}
+body.diary #say{opacity:0!important;visibility:hidden}
+#say::before,#say::after{content:"";position:absolute;background:#fffaf2;border-radius:50%;z-index:-1}
+#say::before{width:30px;height:30px;left:14px;top:-10px}
+#say::after{width:22px;height:22px;right:20px;top:-7px}
+#say .tail{position:absolute;left:50%;bottom:-13px;margin-left:-8px;width:16px;height:16px;border-radius:50%;background:#f6ebfd;box-shadow:0 2px 0 #dcc6ee}
+#say .tail::after{content:"";position:absolute;left:10px;top:16px;width:8px;height:8px;border-radius:50%;background:#f6ebfd}
+#say .who{display:block;font-size:11px;letter-spacing:.2em;color:#b493cf;margin-bottom:1px}
+/* 世界裡飄起的字 */
+.ft{position:absolute;left:0;top:0;white-space:nowrap;pointer-events:none;font-weight:900;font-size:19px;color:#FFF6E4;will-change:transform,opacity;
+  text-shadow:0 0 1px #786782,1px 1px 0 #786782,-1px 1px 0 #786782,1px -1px 0 #786782,-1px -1px 0 #786782,0 0 10px #ffd98a,0 0 18px #f5a3d8}
+.ft.s{font-size:15px}.ft.b{font-size:26px}
+.lbl{position:absolute;left:0;top:0;white-space:nowrap;pointer-events:none;font-weight:900;font-size:14px;color:#FFF6E4;
+  text-shadow:0 0 1px #786782,1px 1px 0 #786782,-1px 1px 0 #786782,1px -1px 0 #786782,-1px -1px 0 #786782,0 0 8px #ffd98a}
+/* 隱形浮動搖桿：只有手指下一圈雲霧 */
+#joy{position:absolute;left:0;top:0;width:120px;height:120px;margin:-60px 0 0 -60px;opacity:0;transition:opacity .15s;
+  background:url(assets/fx/ring.png) center/contain no-repeat;filter:blur(.6px) drop-shadow(0 0 8px rgba(255,255,255,.6))}
+#joy i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,252,246,.85),rgba(255,240,250,.35) 55%,rgba(255,255,255,0) 72%)}
+/* 標題：寫在天空裡的發光字 */
+#title{position:absolute;left:0;right:0;top:calc(9vh + var(--sat));text-align:center;opacity:0;transition:opacity 1.2s}
+#title h1{margin:0;font-size:min(15vw,64px);letter-spacing:.14em;font-weight:900;color:#fff;
+  text-shadow:0 0 2px #a27fc8,0 3px 0 #b294d6,0 0 18px #ffd9a8,0 0 40px #f4a6cf}
+#title p{margin:6px 0 0;font-size:15px;letter-spacing:.5em;color:#fff;font-weight:800;text-shadow:0 0 8px #b18be6}
+#tap{position:absolute;left:0;right:0;bottom:calc(14vh + var(--sab));text-align:center;font-size:18px;font-weight:900;color:#fff;opacity:0;
+  text-shadow:0 0 2px #9d7ad6,0 0 12px #f5a3d8,0 0 22px #ffd98a;transition:opacity 1s}
+#tap.on{animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.45;transform:scale(.97)}50%{opacity:1;transform:scale(1.03)}}
+/* 雲層轉場（場景切換、暫停、夜晚） */
+#veil{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .9s;
+  background:radial-gradient(60% 40% at 20% 30%,#fff8f6 0,rgba(255,248,246,0) 70%),radial-gradient(55% 45% at 80% 60%,#f6eaff 0,rgba(246,234,255,0) 70%),
+  radial-gradient(70% 50% at 45% 90%,#fdf0f4 0,rgba(253,240,244,0) 70%),linear-gradient(#e9d9f3,#f7e2ea)}
+/* 載入：雲鯨從雲海游過 */
+#load{position:fixed;inset:0;transition:opacity .8s}
+#load canvas{width:100%;height:100%;display:block}
+#dim{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(ellipse at 50% 55%,rgba(90,70,130,.1),rgba(70,50,110,.55))}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="dim"></div>
+<div id="hud">
+  <div id="fx"></div>
+  <div id="joy"><i></i></div>
+  <div id="say"><span class="who">小噗</span><span id="sayTxt"></span><i class="tail"></i></div>
+  <div id="title"><h1>鯨背農場</h1><p>雲海上的小島</p></div>
+  <div id="tap"></div>
+</div>
+<div id="veil"></div>
+<div id="load"><canvas id="loadc"></canvas></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
